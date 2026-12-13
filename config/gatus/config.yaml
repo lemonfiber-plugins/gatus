@@ -1,0 +1,14 @@
+# Gatus's configuration, as lemonfiber writes it at install. Gatus reads every file of
+# this directory: this one is the operator's, and lemonfiber.yaml beside it is the
+# adapter's, holding the monitors lemonfiber provisions. Gatus starts only from a
+# configuration naming a monitor, so it starts watching itself.
+storage:
+  type: sqlite
+  path: /config/readings.db
+
+endpoints:
+  - name: Gatus
+    url: "http://127.0.0.1:8080/health"
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"

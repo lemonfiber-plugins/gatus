@@ -1,11 +1,11 @@
-# CodeQL static analysis of the Python tooling and the workflows (Q-R53).
+# CodeQL static analysis of the Rust crate and the workflows (Q-R53).
 name: codeql
 on:
   push:
     branches: [main]
   pull_request:
   schedule:
-    - cron: "41 6 * * 2"
+    - cron: "57 6 * * 2"
 permissions:
   contents: read
 concurrency:
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, python]
+        language: [actions, rust]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

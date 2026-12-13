@@ -1,0 +1,10 @@
+{
+  "recorded_from": "docker.io/twinproduction/gatus@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415",
+  "note": "Gatus at the pinned digest, started from config/gatus/ as the stack's uid, answering the uptime over the last hour of the one monitor its starting configuration names, by the key Gatus makes of its empty group and its name: wholly up, since that monitor watches Gatus itself.",
+  "request": {"method": "GET", "path": "/api/v1/endpoints/_gatus/uptimes/1h"},
+  "response": {
+    "status": 200,
+    "headers": {"content-type": "text/plain"},
+    "json": 1.0
+  }
+}

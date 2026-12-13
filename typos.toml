@@ -8,11 +8,3 @@ ratatui = "ratatui"
 Ratatui = "Ratatui"
 lemonfiber = "lemonfiber"
 Servarr = "Servarr"
-# The upstream project and its author, as the registry and the forge spell them.
-komga = "komga"
-Komga = "Komga"
-gotson = "gotson"
-# Navidrome's environment prefix. Every one of its settings is ND_SOMETHING, and
-# the checker reads the prefix on its own as a misspelling of "AND". A bundled
-# part's repository takes this file.
-ND = "ND"

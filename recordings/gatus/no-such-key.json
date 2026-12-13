@@ -1,0 +1,10 @@
+{
+  "recorded_from": "docker.io/twinproduction/gatus@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415",
+  "note": "Gatus at the pinned digest answering the readings of a key it holds no monitor for: refused with 404 in its own words, rather than an empty reading.",
+  "request": {"method": "GET", "path": "/api/v1/endpoints/no-such-key/statuses"},
+  "response": {
+    "status": 404,
+    "headers": {"content-type": "text/plain; charset=utf-8"},
+    "body_starts_with": "endpoint not found"
+  }
+}
