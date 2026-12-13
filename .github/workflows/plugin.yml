@@ -48,3 +48,38 @@ jobs:
         run: cargo build --locked --release -p lemonfiber
       - name: Every recording, taken again with the adapter built from this tree
         run: .lemonfiber/core/target/release/lemonfiber plugin record . --check --adapter gatus-adapter:pr
+
+  conformance-taken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -q -t gatus-adapter:pr .
+      - run: |
+          python3 -c 'import tomllib; print("\n".join(s["image"] + "@" + s["digest"] for s in tomllib.load(open("plugin.toml", "rb"))["service"] if "fronts" not in s))' | xargs -n1 docker pull -q
+      - id: core
+        run: python3 -c 'import tomllib; print("commit=" + tomllib.load(open("targets.toml", "rb"))["commit"])' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lemonfiber/lemonfiber
+          ref: ${{ steps.core.outputs.commit }}
+          path: .lemonfiber/core
+          persist-credentials: false
+          submodules: recursive
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: .lemonfiber/core
+      - working-directory: .lemonfiber/core
+        run: cargo build --locked --release -p lemonfiber
+      - run: .lemonfiber/core/target/release/lemonfiber plugin record . --adapter gatus-adapter:pr
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conformance-taken
+          path: |
+            conformance/
+            recordings/
+          if-no-files-found: error
+          retention-days: 1

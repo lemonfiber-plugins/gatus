@@ -40,6 +40,22 @@ user_mode   = "uid"
 [service.env]
 GATUS_CONFIG_PATH = "/config"
 
+[[service]]
+id            = "gatus-adapter"
+name          = "Gatus adapter"
+image         = "ghcr.io/lemonfiber-plugins/gatus"
+digest        = "sha256:2716f6a645239606971d20610329cc1867c668610c8d9d5092b6b35f42f441b4"
+tag           = "main-fb6da38ff8ea"
+criticality   = "enhancing"
+reaches       = ""
+asks_for      = "Nothing beyond this machine. It answers lemonfiber's status.watch contract in front of Gatus, beside it: it writes the monitors lemonfiber provisions into lemonfiber.yaml in Gatus's configuration directory, reads what each found from Gatus's API, and checks a job in at its heartbeat."
+config_path   = "/config"
+listens       = 8080
+speaks        = ["status.watch@1"]
+provides      = ["status.watch"]
+fronts        = "gatus"
+shares_config = "/gatus"
+
 [[wiring]]
 service         = "gatus"
 dashboard_group = "Automation"
