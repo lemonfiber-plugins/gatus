@@ -48,4 +48,3 @@ jobs:
         run: cargo build --locked --release -p lemonfiber
       - name: Every recording, taken again with the adapter built from this tree
         run: .lemonfiber/core/target/release/lemonfiber plugin record . --check --adapter gatus-adapter:pr
-
