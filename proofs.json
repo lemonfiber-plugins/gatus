@@ -1,0 +1,24 @@
+{
+  "lemonfiber": "5b3acd7785237afe48297e32b35e0b4ec13124eb",
+  "against": "recordings",
+  "proofs": [
+    {
+      "id": "gatus.up",
+      "kind": "proof",
+      "outcome": "passed",
+      "detail": ""
+    },
+    {
+      "id": "gatus.watches-itself",
+      "kind": "proof",
+      "outcome": "passed",
+      "detail": ""
+    },
+    {
+      "id": "gatus.keys-are-answered",
+      "kind": "proof",
+      "outcome": "passed",
+      "detail": ""
+    }
+  ]
+}
