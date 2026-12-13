@@ -1,0 +1,19 @@
+# Ask the catalogue to move this plugin's pin in the default bundle once the train's
+# `release/adapter-pin` merges, through spec's reusable `first-party-bundle` (OPS-R86).
+name: bundle
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: lemonfiber/spec/.github/workflows/first-party-bundle.yml@c406d3736e1c4035187c3d5e26607f939a726c38 # v1.0.201
+    with:
+      pin: adapter
+    secrets:
+      RELEASE_APP_KEY: ${{ secrets.RELEASE_APP_KEY }}
