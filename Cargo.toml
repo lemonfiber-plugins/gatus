@@ -1,0 +1,58 @@
+[package]
+name = "gatus-adapter"
+version = "0.19.2"
+edition = "2021"
+rust-version = "1.95"
+repository = "https://github.com/lemonfiber-plugins/gatus"
+authors = ["NightWorks.io"]
+license-file = "LICENSE"
+description = "Speaks lemonfiber's status.watch contract in front of Gatus, through the configuration file Gatus reloads and the API it answers"
+publish = false
+
+[[bin]]
+name = "gatus-adapter"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+lemonfiber-adapter-kit = { git = "https://github.com/lemonfiber/lemonfiber", rev = "5b3acd7785237afe48297e32b35e0b4ec13124eb" }
+lemonfiber-contract = { git = "https://github.com/lemonfiber/lemonfiber", rev = "5b3acd7785237afe48297e32b35e0b4ec13124eb" }
+lemonfiber-ports = { git = "https://github.com/lemonfiber/lemonfiber", rev = "5b3acd7785237afe48297e32b35e0b4ec13124eb" }
+lemonfiber-random = { git = "https://github.com/lemonfiber/lemonfiber", rev = "5b3acd7785237afe48297e32b35e0b4ec13124eb" }
+reqwest = { version = "0.13", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_norway = "0.9"
+tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "time"] }
+
+[build-dependencies]
+toml = "1.1"
+
+[dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
+tower = { version = "0.5", default-features = false, features = ["util"] }
+lemonfiber-fixtures = { git = "https://github.com/lemonfiber/lemonfiber", rev = "5b3acd7785237afe48297e32b35e0b4ec13124eb" }
+lemonfiber-plugin = { git = "https://github.com/lemonfiber/lemonfiber", rev = "5b3acd7785237afe48297e32b35e0b4ec13124eb" }
+toml = "1.1"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+pedantic = { level = "warn", priority = -1 }
+duration_suboptimal_units = "allow"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

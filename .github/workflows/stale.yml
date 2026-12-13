@@ -1,7 +1,7 @@
 name: stale
 on:
   schedule:
-    - cron: "17 1 * * *"
+    - cron: "12 1 * * *"
 permissions:
   contents: read
 
