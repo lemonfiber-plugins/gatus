@@ -149,7 +149,7 @@ async fn a_heartbeat_keeps_its_token_when_provisioned_again_and_a_job_checks_in_
 }
 
 #[tokio::test]
-async fn a_check_in_gatus_has_not_read_or_does_not_take_is_refused_with_why() {
+async fn a_check_in_gatus_does_not_take_is_refused_with_why() {
     let directory = Directory::new("check-in");
     let tag = "lemonfiber:job:backup";
     assert!(directory
@@ -163,18 +163,15 @@ async fn a_check_in_gatus_has_not_read_or_does_not_take_is_refused_with_why() {
         .await
         .is_ok());
 
-    for (answer, said) in [
-        (
-            Answer::reply(404, ""),
-            "Gatus has not read the heartbeat of lemonfiber:job:backup yet; it reads its configuration again within thirty seconds".to_owned(),
+    assert_eq!(
+        detail(
+            directory
+                .gatus(Fake::always(Answer::reply(401, "")))
+                .check_in(tag)
+                .await
         ),
-        (
-            Answer::reply(401, ""),
-            "Gatus did not take the check-in of lemonfiber:job:backup: it answered 401".to_owned(),
-        ),
-    ] {
-        assert_eq!(detail(directory.gatus(Fake::always(answer)).check_in(tag).await), said);
-    }
+        "Gatus did not take the check-in of lemonfiber:job:backup: it answered 401"
+    );
     assert!(matches!(
         directory.gatus(Fake::silent()).check_in(tag).await,
         Err(Failure::Unavailable { .. })
@@ -383,4 +380,68 @@ async fn a_monitor_that_cannot_be_written_or_whose_token_cannot_be_drawn_is_refu
         ),
         "no token could be drawn for its heartbeat"
     );
+}
+
+fn offers(fake: &Fake) -> usize {
+    fake.requests()
+        .iter()
+        .filter(|asked| asked.url.ends_with("/external?success=true"))
+        .count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_in_gatus_has_not_read_yet_is_held_and_offered_until_gatus_takes_it() {
+    let directory = Directory::new("held");
+    let tag = "lemonfiber:job:backup";
+    let fake = Fake::in_turn(vec![
+        Answer::reply(404, ""),
+        Answer::reply(404, ""),
+        Answer::reply(200, ""),
+    ]);
+    let gatus = directory.gatus(Arc::clone(&fake) as _);
+    assert!(gatus
+        .provision(&asked(tag, MonitorKind::Heartbeat))
+        .await
+        .is_ok());
+
+    assert!(gatus.check_in(tag).await.is_ok());
+    assert_eq!(offers(&fake), 1);
+    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+    assert_eq!(offers(&fake), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_check_in_gatus_never_takes_is_dropped_after_its_time() {
+    let directory = Directory::new("dropped");
+    let tag = "lemonfiber:job:backup";
+    let fake = Fake::always(Answer::reply(404, ""));
+    let gatus = directory.gatus(Arc::clone(&fake) as _);
+    assert!(gatus
+        .provision(&asked(tag, MonitorKind::Heartbeat))
+        .await
+        .is_ok());
+
+    assert!(gatus.check_in(tag).await.is_ok());
+    tokio::time::sleep(std::time::Duration::from_secs(120)).await;
+    assert_eq!(offers(&fake), 10);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_check_in_is_dropped_by_the_next_one_and_by_retiring_its_tag() {
+    let directory = Directory::new("superseded");
+    let tag = "lemonfiber:job:backup";
+    let fake = Fake::always(Answer::reply(404, ""));
+    let gatus = directory.gatus(Arc::clone(&fake) as _);
+    assert!(gatus
+        .provision(&asked(tag, MonitorKind::Heartbeat))
+        .await
+        .is_ok());
+
+    assert!(gatus.check_in(tag).await.is_ok());
+    assert!(gatus.check_in(tag).await.is_ok());
+    tokio::time::sleep(std::time::Duration::from_secs(7)).await;
+    assert_eq!(offers(&fake), 3);
+    assert!(gatus.retire(tag).await.is_ok());
+    tokio::time::sleep(std::time::Duration::from_secs(120)).await;
+    assert_eq!(offers(&fake), 3);
 }

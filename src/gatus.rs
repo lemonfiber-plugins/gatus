@@ -2,7 +2,8 @@
 //! Gatus in one file of its configuration directory, `lemonfiber.yaml`, which Gatus reads
 //! again within thirty seconds of its changing; every other file there is the operator's
 //! and is read, never written. What each monitor found is read from Gatus's API, and a job
-//! checks in at its external endpoint with the token its heartbeat was told.
+//! checks in at its external endpoint with the token its heartbeat was told. A check-in
+//! of a heartbeat Gatus has not read yet is held and offered again until Gatus takes it.
 
 pub mod kept;
 pub mod reading;
@@ -11,9 +12,10 @@ pub mod shaping;
 #[cfg(test)]
 pub(crate) mod testing;
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
@@ -24,6 +26,7 @@ use lemonfiber_ports::service::{
     Covers, Failure, Monitor, Monitoring, Provision, Provisioned, Reach,
 };
 use serde_json::Value;
+use tokio::task::AbortHandle;
 
 use self::kept::{Held, Kept};
 use self::shaping::{key, GROUP};
@@ -50,6 +53,12 @@ const STATUSES: &str = "/api/v1/endpoints/statuses?page=1&pageSize=100";
 /// How long Gatus is waited for.
 const PATIENCE: Duration = Duration::from_secs(10);
 
+/// How long a check-in of a heartbeat Gatus has not read yet is held, and offered again.
+const HELD_FOR: Duration = Duration::from_secs(45);
+
+/// How long between the offers of a held check-in.
+const OFFERED_EVERY: Duration = Duration::from_secs(5);
+
 /// The bytes a heartbeat's token is drawn from, written as twice as many hexadecimal
 /// digits.
 const TOKEN_BYTES: usize = 16;
@@ -61,6 +70,7 @@ pub struct Gatus {
     shared: PathBuf,
     kept: Kept,
     random: Arc<dyn Random>,
+    held: Mutex<BTreeMap<String, AbortHandle>>,
 }
 
 impl Gatus {
@@ -81,6 +91,7 @@ impl Gatus {
             shared: shared.to_path_buf(),
             kept: Kept::in_directory(configuration),
             random,
+            held: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -188,6 +199,50 @@ impl Gatus {
         self.kept.read().await.map_err(|why| refused(&why))
     }
 
+    /// The check-in of `tag` at `path` with `headers`, held and offered again until Gatus
+    /// takes it, for as long as [`HELD_FOR`]; one held before it for the same tag is dropped.
+    fn hold(&self, tag: &str, path: &str, headers: Vec<(String, String)>) {
+        let http = Arc::clone(&self.http);
+        let offered = Request {
+            method: Method::Post,
+            url: format!("{}{path}", self.at),
+            headers,
+            body: None,
+            pinned: None,
+            deadline: Some(PATIENCE),
+        };
+        let named = tag.to_owned();
+        let offering = tokio::spawn(async move {
+            let mut waited = Duration::ZERO;
+            while waited < HELD_FOR {
+                tokio::time::sleep(OFFERED_EVERY).await;
+                waited += OFFERED_EVERY;
+                if http
+                    .send(&offered)
+                    .await
+                    .is_ok_and(|answer| answer.is_success())
+                {
+                    return;
+                }
+            }
+            eprintln!(
+                "gatus-adapter: Gatus did not read the heartbeat of {named} within {} seconds; its check-in was dropped",
+                HELD_FOR.as_secs()
+            );
+        });
+        self.dropped(tag);
+        if let Ok(mut held) = self.held.lock() {
+            held.insert(tag.to_owned(), offering.abort_handle());
+        }
+    }
+
+    /// The check-in of `tag` held, dropped.
+    fn dropped(&self, tag: &str) {
+        if let Some(offering) = self.held.lock().ok().and_then(|mut held| held.remove(tag)) {
+            offering.abort();
+        }
+    }
+
     /// A heartbeat's token, drawn fresh.
     fn token(&self) -> Result<String, Failure> {
         self.random
@@ -267,21 +322,18 @@ impl Monitoring for Gatus {
             .filter(|held| shaping::checked_in(&held.provision))
             .and_then(|held| held.token.clone())
             .ok_or_else(|| refused(&format!("no heartbeat holds {tag}")))?;
-        let answer = self
-            .sent(
-                Method::Post,
-                &format!(
-                    "/api/v1/endpoints/{}/external?success=true",
-                    key(GROUP, tag)
-                ),
-                vec![("Authorization".to_owned(), format!("Bearer {token}"))],
-            )
-            .await?;
+        let path = format!(
+            "/api/v1/endpoints/{}/external?success=true",
+            key(GROUP, tag)
+        );
+        let headers = vec![("Authorization".to_owned(), format!("Bearer {token}"))];
+        let answer = self.sent(Method::Post, &path, headers.clone()).await?;
         match answer.status {
             200..=299 => Ok(()),
-            404 => Err(refused(&format!(
-                "Gatus has not read the heartbeat of {tag} yet; it reads its configuration again within thirty seconds"
-            ))),
+            404 => {
+                self.hold(tag, &path, headers);
+                Ok(())
+            }
             status => Err(refused(&format!(
                 "Gatus did not take the check-in of {tag}: it answered {status}"
             ))),
@@ -290,6 +342,7 @@ impl Monitoring for Gatus {
 
     async fn retire(&self, tag: &str) -> Result<(), Failure> {
         ours(tag)?;
+        self.dropped(tag);
         let mut provisioned = self.provisioned().await?;
         if provisioned.remove(tag).is_some() {
             self.told(&provisioned).await?;
