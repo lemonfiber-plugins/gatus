@@ -1,0 +1,12 @@
+{
+  "recorded_from": "docker.io/twinproduction/gatus@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415",
+  "note": "A fresh Gatus holds the one monitor its starting configuration names, read from the operator's config.yaml with the readings Gatus answers for its key; lemonfiber has provisioned nothing yet.",
+  "request": {"method": "POST", "path": "/lemonfiber/status.watch/v1/monitors", "accept": "application/json"},
+  "response": {
+    "status": 200,
+    "headers": {"content-type": "application/json"},
+    "json": [
+      {"active": true, "heartbeat": null, "id": "_gatus", "kind": "http", "last_reading": 1797286992, "name": "Gatus", "since": 1797286992, "state": "up", "tag": null, "target": "http://127.0.0.1:8080/health"}
+    ]
+  }
+}

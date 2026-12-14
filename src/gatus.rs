@@ -14,7 +14,7 @@ pub(crate) mod testing;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
 use lemonfiber_adapter_kit::shared::{Shared, SharedName, Unshared};
@@ -23,6 +23,7 @@ use lemonfiber_ports::random::Random;
 use lemonfiber_ports::service::{
     Covers, Failure, Monitor, Monitoring, Provision, Provisioned, Reach,
 };
+use lemonfiber_ports::Instant;
 use serde_json::Value;
 
 use self::kept::{Held, Kept};
@@ -49,6 +50,18 @@ const STATUSES: &str = "/api/v1/endpoints/statuses?page=1&pageSize=100";
 
 /// How long Gatus is waited for.
 const PATIENCE: Duration = Duration::from_secs(10);
+
+/// How long a provision waits for Gatus to read the monitor it was told, which Gatus does
+/// on a thirty-second poll.
+const READ_WITHIN: Duration = Duration::from_secs(35);
+
+/// How long between the asks whether Gatus has read it.
+const ASKED_EVERY: Duration = Duration::from_secs(2);
+
+/// What a heartbeat's endpoint is asked with to learn whether Gatus holds it: never a
+/// token a heartbeat is drawn, so Gatus refuses it, with 401 where it holds the heartbeat
+/// and 404 where it does not, and records nothing.
+const NO_TOKEN: &str = "lemonfiber-asks-whether-it-is-read";
 
 /// The bytes a heartbeat's token is drawn from, written as twice as many hexadecimal
 /// digits.
@@ -188,6 +201,41 @@ impl Gatus {
         self.kept.read().await.map_err(|why| refused(&why))
     }
 
+    /// Nothing once Gatus has read the monitor `provision` holds by its key `id`, asked
+    /// again until [`READ_WITHIN`] has passed.
+    async fn read(&self, provision: &Provision, id: &str) -> Result<(), Failure> {
+        let mut waited = Duration::ZERO;
+        loop {
+            let answer = if shaping::checked_in(provision) {
+                self.sent(
+                    Method::Post,
+                    &format!("/api/v1/endpoints/{id}/external?success=false"),
+                    vec![("Authorization".to_owned(), format!("Bearer {NO_TOKEN}"))],
+                )
+                .await?
+            } else {
+                self.sent(
+                    Method::Get,
+                    &format!("/api/v1/endpoints/{id}/statuses"),
+                    Vec::new(),
+                )
+                .await?
+            };
+            if answer.status != 404 {
+                return Ok(());
+            }
+            if waited >= READ_WITHIN {
+                return Err(refused(&format!(
+                    "Gatus did not read the monitor of {} within {} seconds",
+                    provision.tag,
+                    READ_WITHIN.as_secs()
+                )));
+            }
+            tokio::time::sleep(ASKED_EVERY).await;
+            waited += ASKED_EVERY;
+        }
+    }
+
     /// A heartbeat's token, drawn fresh.
     fn token(&self) -> Result<String, Failure> {
         self.random
@@ -222,7 +270,12 @@ impl Monitoring for Gatus {
         let read = self.readings().await?;
         let files = self.operators().await?;
         let provisioned = self.provisioned().await?;
-        Ok(reading::monitors(&files, &provisioned, &read, now()))
+        Ok(reading::monitors(
+            &files,
+            &provisioned,
+            &read,
+            Instant::of(SystemTime::now()),
+        ))
     }
 
     async fn provision(&self, provision: &Provision) -> Result<Provisioned, Failure> {
@@ -255,6 +308,7 @@ impl Monitoring for Gatus {
             },
         );
         self.told(&provisioned).await?;
+        self.read(provision, &id).await?;
         Ok(Provisioned { id, instead: None })
     }
 
@@ -327,13 +381,6 @@ fn unavailable() -> Failure {
     Failure::Unavailable {
         service: SERVICE.to_owned(),
     }
-}
-
-/// Now, in whole Unix seconds.
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }
 
 #[cfg(test)]

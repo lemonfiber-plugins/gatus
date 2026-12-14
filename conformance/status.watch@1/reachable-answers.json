@@ -1,0 +1,10 @@
+{
+  "recorded_from": "docker.io/twinproduction/gatus@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415",
+  "note": "Gatus at the pinned digest says UP on its health path, so the adapter answers it reachable.",
+  "request": {"method": "POST", "path": "/lemonfiber/status.watch/v1/reachable", "accept": "application/json"},
+  "response": {
+    "status": 200,
+    "headers": {"content-type": "application/json"},
+    "json": {"reachable": true, "why": null}
+  }
+}

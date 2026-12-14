@@ -15,9 +15,10 @@ into the image `ghcr.io/lemonfiber-plugins/gatus`, published from every commit o
 Gatus reads every file of its configuration directory and reads them again within
 thirty seconds of one changing. `config.yaml` is yours; `lemonfiber.yaml` beside it is
 the adapter's, written whole from the monitors lemonfiber provisions, each in the group
-`lemonfiber` and named by its tag. A job checks in at the external endpoint its
-heartbeat was given, with the token the adapter drew for it. What each monitor found is
-read from Gatus's own API.
+`lemonfiber` and named by its tag. A provision answers once Gatus has read the
+monitor, asking every two seconds for up to 35. A job checks in at the external
+endpoint its heartbeat was given, with the token the adapter drew for it. What each
+monitor found is read from Gatus's own API.
 
 ## What is here
 

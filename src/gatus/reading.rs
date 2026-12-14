@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use lemonfiber_ports::service::{Beat, Monitor, MonitorKind, MonitorState};
+use lemonfiber_ports::Instant;
 use serde_json::Value;
 
 use super::kept::Provisioned;
@@ -15,7 +16,7 @@ use super::shaping::{key, GROUP};
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Read {
     /// When each reading was taken, and whether it was a success.
-    pub readings: Vec<(u64, bool)>,
+    pub readings: Vec<(Instant, bool)>,
 }
 
 /// What Gatus answers for each monitor's readings, by its key.
@@ -53,7 +54,7 @@ pub fn monitors(
     files: &[Value],
     provisioned: &Provisioned,
     read: &BTreeMap<String, Read>,
-    now: u64,
+    now: Instant,
 ) -> Vec<Monitor> {
     let mut monitors = Vec::new();
     for file in files {
@@ -124,7 +125,7 @@ fn operators(
     endpoint: &Value,
     heartbeat: bool,
     read: &BTreeMap<String, Read>,
-    now: u64,
+    now: Instant,
 ) -> Option<Monitor> {
     let text = |field: &str| endpoint.get(field).and_then(Value::as_str);
     let name = text("name")?;
@@ -226,7 +227,7 @@ fn state(found: &Read, active: bool, retries: u32) -> MonitorState {
 
 /// Since when a monitor stands as it does: the first of its latest readings that all
 /// found what the last one found, or `now` where it has none.
-fn since(found: &Read, now: u64) -> u64 {
+fn since(found: &Read, now: Instant) -> Instant {
     let Some((_, last)) = found.readings.last() else {
         return now;
     };
@@ -253,40 +254,9 @@ fn seconds(text: &str) -> Option<u64> {
     count.checked_mul(each)
 }
 
-/// When `reading` was taken, in seconds since the Unix epoch.
-fn at(reading: &Value) -> Option<u64> {
-    instant(reading.get("timestamp")?.as_str()?)
-}
-
-/// `text`, a UTC moment as Gatus writes one, `YYYY-MM-DDTHH:MM:SS` with any fraction and
-/// `Z` after it, in seconds since the Unix epoch.
-fn instant(text: &str) -> Option<u64> {
-    let (date, time) = text.split_once('T')?;
-    let mut date = date.splitn(3, '-').map(str::parse::<i64>);
-    let (year, month, day) = (date.next()?.ok()?, date.next()?.ok()?, date.next()?.ok()?);
-    let whole = time.split(['.', 'Z', '+']).next()?;
-    let mut time = whole.splitn(3, ':').map(str::parse::<i64>);
-    let (hour, minute, second) = (time.next()?.ok()?, time.next()?.ok()?, time.next()?.ok()?);
-    if !(1..=12).contains(&month)
-        || !(1..=31).contains(&day)
-        || !(0..24).contains(&hour)
-        || !(0..60).contains(&minute)
-        || !(0..=60).contains(&second)
-    {
-        return None;
-    }
-    let seconds = days(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second;
-    u64::try_from(seconds).ok()
-}
-
-/// The days from the Unix epoch to a date of the proleptic Gregorian calendar.
-fn days(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let of_era = year - era * 400;
-    let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-    let of_cycle = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-    era * 146_097 + of_cycle - 719_468
+/// When `reading` was taken.
+fn at(reading: &Value) -> Option<Instant> {
+    Instant::from_service_text(reading.get("timestamp")?.as_str()?)
 }
 
 #[cfg(test)]

@@ -30,6 +30,11 @@ fn told(directory: &Directory) -> Value {
         .unwrap_or_default()
 }
 
+/// Gatus answering every ask, so each monitor it is told reads as read at once.
+fn read() -> Arc<Fake> {
+    Fake::always(Answer::reply(200, ""))
+}
+
 fn detail(failure: Result<impl std::fmt::Debug, Failure>) -> String {
     match failure {
         Err(Failure::Refused { detail, .. } | Failure::Disallowed { detail, .. }) => detail,
@@ -81,7 +86,7 @@ async fn gatus_is_reachable_while_it_says_it_is_up_and_says_why_not_otherwise() 
 #[tokio::test]
 async fn a_provision_is_told_gatus_and_kept_and_a_tag_provisioned_twice_held_once() {
     let directory = Directory::new("provision");
-    let gatus = directory.gatus(Fake::silent());
+    let gatus = directory.gatus(read());
     let port = asked("lemonfiber:service:sonarr", MonitorKind::Port);
 
     assert_eq!(
@@ -153,12 +158,12 @@ async fn a_check_in_gatus_has_not_read_or_does_not_take_is_refused_with_why() {
     let directory = Directory::new("check-in");
     let tag = "lemonfiber:job:backup";
     assert!(directory
-        .gatus(Fake::silent())
+        .gatus(read())
         .provision(&asked(tag, MonitorKind::Heartbeat))
         .await
         .is_ok());
     assert!(directory
-        .gatus(Fake::silent())
+        .gatus(read())
         .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
         .await
         .is_ok());
@@ -225,7 +230,7 @@ async fn a_tag_the_operator_s_configuration_already_holds_is_disallowed_and_noth
         "external-endpoints:\n  - name: lemonfiber:job:backup\n    group: lemonfiber\n",
     )
     .is_ok());
-    let gatus = directory.gatus(Fake::silent());
+    let gatus = directory.gatus(read());
 
     assert_eq!(
         detail(
@@ -245,7 +250,7 @@ async fn a_tag_the_operator_s_configuration_already_holds_is_disallowed_and_noth
 #[tokio::test]
 async fn retiring_removes_the_monitor_and_nothing_where_none_holds_the_tag() {
     let directory = Directory::new("retire");
-    let gatus = directory.gatus(Fake::silent());
+    let gatus = directory.gatus(read());
     let tag = "lemonfiber:service:sonarr";
     assert!(gatus
         .provision(&asked(tag, MonitorKind::Port))
@@ -277,7 +282,8 @@ async fn every_monitor_is_read_the_operator_s_and_lemonfiber_s_with_what_each_fo
         Answer::reply(200, statuses.to_string()),
     )]);
     let gatus = directory.gatus(Arc::clone(&fake) as _);
-    assert!(gatus
+    assert!(directory
+        .gatus(read())
         .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
         .await
         .is_ok());
@@ -383,4 +389,72 @@ async fn a_monitor_that_cannot_be_written_or_whose_token_cannot_be_drawn_is_refu
         ),
         "no token could be drawn for its heartbeat"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_provision_answers_once_gatus_has_read_the_monitor_asking_a_heartbeat_with_no_token() {
+    let directory = Directory::new("read");
+    let fake = Fake::in_turn(vec![
+        Answer::reply(404, ""),
+        Answer::reply(404, ""),
+        Answer::reply(401, ""),
+        Answer::reply(404, ""),
+        Answer::reply(200, "[]"),
+    ]);
+    let gatus = directory.gatus(Arc::clone(&fake) as _);
+
+    assert!(gatus
+        .provision(&asked("lemonfiber:job:backup", MonitorKind::Heartbeat))
+        .await
+        .is_ok());
+    let asks = fake.requests();
+    assert_eq!(asks.len(), 3);
+    assert!(asks.iter().all(|asked| asked.method == Method::Post
+        && asked.url
+            == "http://gatus:8080/api/v1/endpoints/lemonfiber_lemonfiber:job:backup/external?success=false"
+        && asked.headers.contains(&(
+            "Authorization".to_owned(),
+            "Bearer lemonfiber-asks-whether-it-is-read".to_owned()
+        ))));
+
+    assert!(gatus
+        .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
+        .await
+        .is_ok());
+    assert_eq!(
+        fake.requests()
+            .iter()
+            .skip(3)
+            .map(|asked| (asked.method, asked.url.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            Method::Get,
+            "http://gatus:8080/api/v1/endpoints/lemonfiber_lemonfiber:service:sonarr/statuses"
+        ); 2]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_provision_gatus_never_reads_is_refused_after_its_time_and_kept() {
+    let directory = Directory::new("unread");
+    let fake = Fake::always(Answer::reply(404, ""));
+    let gatus = directory.gatus(Arc::clone(&fake) as _);
+
+    assert_eq!(
+        detail(
+            gatus
+                .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
+                .await
+        ),
+        "Gatus did not read the monitor of lemonfiber:service:sonarr within 35 seconds"
+    );
+    assert_eq!(fake.requests().len(), 19);
+    assert!(told(&directory).pointer("/endpoints/0").is_some());
+    assert!(matches!(
+        directory
+            .gatus(Fake::silent())
+            .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
+            .await,
+        Err(Failure::Unavailable { .. })
+    ));
 }
