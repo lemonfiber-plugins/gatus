@@ -1,13 +1,14 @@
 use std::collections::BTreeMap;
 
 use lemonfiber_ports::service::{Beat, Monitor, MonitorKind, MonitorState, Provision};
+use lemonfiber_ports::Instant;
 use serde_json::json;
 
 use super::{monitors, readings, Read};
 use crate::gatus::kept::Held;
 
-/// 2026-12-13T21:00:00Z, in seconds since the Unix epoch.
-const NINE: u64 = 1_797_195_600;
+/// 2026-12-13T21:00:00Z.
+const NINE: Instant = Instant::from_seconds(1_797_195_600);
 
 fn statuses() -> serde_json::Value {
     json!([
@@ -52,7 +53,7 @@ fn each_monitor_s_readings_are_read_by_its_key_oldest_first() {
     assert_eq!(
         read.get("_gatus"),
         Some(&Read {
-            readings: vec![(NINE, true), (NINE + 60, true)],
+            readings: vec![(NINE, true), (NINE.later(60), true)],
         })
     );
     assert_eq!(read.get("no-readings"), Some(&Read::default()));
@@ -84,7 +85,7 @@ fn the_operator_s_monitors_are_read_from_their_files_by_how_each_checks() {
         &operators(),
         &BTreeMap::new(),
         &readings(&statuses()),
-        NINE + 600,
+        NINE.later(600),
     );
     let shown: Vec<(&str, &str, MonitorKind, &str, bool, MonitorState)> = read
         .iter()
@@ -177,14 +178,17 @@ fn an_operator_s_monitor_stands_since_its_latest_readings_agreed_and_a_heartbeat
         &operators(),
         &BTreeMap::new(),
         &readings(&statuses()),
-        NINE + 600,
+        NINE.later(600),
     );
     let gatus = read.first();
     assert_eq!(
         gatus.map(|monitor| (monitor.tag.clone(), monitor.since, monitor.last_reading)),
-        Some((None, NINE, Some(NINE + 60)))
+        Some((None, NINE, Some(NINE.later(60))))
     );
-    assert_eq!(read.get(1).map(|monitor| monitor.since), Some(NINE + 600));
+    assert_eq!(
+        read.get(1).map(|monitor| monitor.since),
+        Some(NINE.later(600))
+    );
     assert_eq!(
         read.get(6).and_then(|monitor| monitor.heartbeat),
         Some(Beat {
@@ -208,7 +212,7 @@ fn lemonfiber_s_monitors_are_read_from_what_it_provisioned_down_only_after_their
     let once = |retries: u32| {
         let mut provisioned = BTreeMap::new();
         provisioned.insert(tag.to_owned(), provision(tag, MonitorKind::Port, retries));
-        monitors(&[], &provisioned, &read, NINE + 600)
+        monitors(&[], &provisioned, &read, NINE.later(600))
     };
 
     assert_eq!(
@@ -222,8 +226,8 @@ fn lemonfiber_s_monitors_are_read_from_what_it_provisioned_down_only_after_their
             active: true,
             heartbeat: None,
             state: MonitorState::Down,
-            since: NINE + 60,
-            last_reading: Some(NINE + 60),
+            since: NINE.later(60),
+            last_reading: Some(NINE.later(60)),
         }]
     );
     assert_eq!(
@@ -249,7 +253,7 @@ fn a_heartbeat_provisioned_says_its_interval_grace_and_last_check_in() {
         ]
     }]));
 
-    let beat = monitors(&[], &provisioned, &read, NINE + 600);
+    let beat = monitors(&[], &provisioned, &read, NINE.later(600));
 
     assert_eq!(
         beat.first().and_then(|monitor| monitor.heartbeat),
@@ -263,12 +267,12 @@ fn a_heartbeat_provisioned_says_its_interval_grace_and_last_check_in() {
         beat.first().map(|monitor| monitor.state),
         Some(MonitorState::Down)
     );
-    let never = monitors(&[], &provisioned, &BTreeMap::new(), NINE + 600);
+    let never = monitors(&[], &provisioned, &BTreeMap::new(), NINE.later(600));
     assert_eq!(
         never
             .first()
             .map(|monitor| (monitor.state, monitor.since, monitor.last_reading)),
-        Some((MonitorState::Pending, NINE + 600, None))
+        Some((MonitorState::Pending, NINE.later(600), None))
     );
 }
 
@@ -292,7 +296,7 @@ fn a_moment_or_a_duration_gatus_never_writes_is_read_as_none() {
         { "name": "d", "heartbeat": { "interval": "99999999999999999999h" } },
         { "name": "e", "heartbeat": { "interval": "30m" } }
     ]})];
-    let every: Vec<u64> = monitors(&files, &BTreeMap::new(), &BTreeMap::new(), 0)
+    let every: Vec<u64> = monitors(&files, &BTreeMap::new(), &BTreeMap::new(), Instant::EPOCH)
         .iter()
         .filter_map(|monitor| monitor.heartbeat.map(|beat| beat.every_s))
         .collect();

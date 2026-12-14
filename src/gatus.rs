@@ -14,7 +14,7 @@ pub(crate) mod testing;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
 use lemonfiber_adapter_kit::shared::{Shared, SharedName, Unshared};
@@ -23,6 +23,7 @@ use lemonfiber_ports::random::Random;
 use lemonfiber_ports::service::{
     Covers, Failure, Monitor, Monitoring, Provision, Provisioned, Reach,
 };
+use lemonfiber_ports::Instant;
 use serde_json::Value;
 
 use self::kept::{Held, Kept};
@@ -269,7 +270,12 @@ impl Monitoring for Gatus {
         let read = self.readings().await?;
         let files = self.operators().await?;
         let provisioned = self.provisioned().await?;
-        Ok(reading::monitors(&files, &provisioned, &read, now()))
+        Ok(reading::monitors(
+            &files,
+            &provisioned,
+            &read,
+            Instant::of(SystemTime::now()),
+        ))
     }
 
     async fn provision(&self, provision: &Provision) -> Result<Provisioned, Failure> {
@@ -375,13 +381,6 @@ fn unavailable() -> Failure {
     Failure::Unavailable {
         service: SERVICE.to_owned(),
     }
-}
-
-/// Now, in whole Unix seconds.
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }
 
 #[cfg(test)]
