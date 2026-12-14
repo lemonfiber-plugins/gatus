@@ -1,0 +1,10 @@
+{
+  "recorded_from": "docker.io/twinproduction/gatus@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415",
+  "note": "The case's heartbeat, written into lemonfiber.yaml as an external endpoint in the group lemonfiber: the adapter answered once Gatus refused an ask with no token by 401, which it does only for a heartbeat it has read, and the id is the key Gatus makes of it.",
+  "request": {"method": "POST", "path": "/lemonfiber/status.watch/v1/provision", "accept": "application/json"},
+  "response": {
+    "status": 200,
+    "headers": {"content-type": "application/json"},
+    "json": {"id": "lemonfiber_lemonfiber:job:conformance", "instead": null}
+  }
+}

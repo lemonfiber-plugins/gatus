@@ -1,0 +1,10 @@
+{
+  "recorded_from": "docker.io/twinproduction/gatus@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415",
+  "note": "Retiring the case's heartbeat: the adapter removes it from what it keeps and writes lemonfiber.yaml again without it.",
+  "request": {"method": "POST", "path": "/lemonfiber/status.watch/v1/retire", "accept": "application/json"},
+  "response": {
+    "status": 200,
+    "headers": {"content-type": "application/json"},
+    "body_starts_with": "null"
+  }
+}

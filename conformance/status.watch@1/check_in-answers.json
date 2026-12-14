@@ -1,0 +1,10 @@
+{
+  "recorded_from": "docker.io/twinproduction/gatus@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415",
+  "note": "A check-in of the heartbeat provisioned before it: Gatus took the push at the heartbeat's external endpoint with the token the adapter drew for it.",
+  "request": {"method": "POST", "path": "/lemonfiber/status.watch/v1/check_in", "accept": "application/json"},
+  "response": {
+    "status": 200,
+    "headers": {"content-type": "application/json"},
+    "body_starts_with": "null"
+  }
+}
