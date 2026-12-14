@@ -16,9 +16,8 @@ Gatus reads every file of its configuration directory and reads them again withi
 thirty seconds of one changing. `config.yaml` is yours; `lemonfiber.yaml` beside it is
 the adapter's, written whole from the monitors lemonfiber provisions, each in the group
 `lemonfiber` and named by its tag. A job checks in at the external endpoint its
-heartbeat was given, with the token the adapter drew for it. A check-in that arrives
-before Gatus has read its heartbeat is held by the adapter and offered again every five
-seconds for up to 45 seconds. What each monitor found is read from Gatus's own API.
+heartbeat was given, with the token the adapter drew for it. What each monitor found is
+read from Gatus's own API.
 
 ## What is here
 
