@@ -34,6 +34,7 @@ tower = { version = "0.5", default-features = false, features = ["util"] }
 lemonfiber-fixtures = { git = "https://github.com/lemonfiber/lemonfiber", rev = "5b3acd7785237afe48297e32b35e0b4ec13124eb" }
 lemonfiber-plugin = { git = "https://github.com/lemonfiber/lemonfiber", rev = "5b3acd7785237afe48297e32b35e0b4ec13124eb" }
 toml = "1.1"
+tokio = { version = "1", features = ["test-util"] }
 
 [lints.rust]
 unsafe_code = "forbid"
