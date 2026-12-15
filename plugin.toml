@@ -17,7 +17,7 @@ description = "Watches the things the stack depends on and tells you which one w
 without_it  = "You find out an indexer, a tracker or the connection itself is down from whatever stopped working because of it"
 upstream    = "https://github.com/TwiN/gatus"
 license     = "Apache-2.0"
-forms       = ["full"]
+forms       = ["search", "dl", "hunt", "tv", "movies", "music", "books", "auto", "library", "full", "proxy"]
 
 [[service]]
 id          = "gatus"
