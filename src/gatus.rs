@@ -64,6 +64,11 @@ const READ_WITHIN: Duration = READ_AGAIN
     .saturating_add(STARTING)
     .saturating_add(Duration::from_secs(shaping::CHECKED_WITHIN_S));
 
+/// How far past now the file of its monitors is marked written: Gatus reads a file as
+/// changed only where it was written in a later whole second than the moment Gatus last
+/// read its configuration, which may be this second or the next.
+const MARKED_AHEAD: Duration = Duration::from_secs(2);
+
 /// How long between the asks whether Gatus has read it.
 const ASKED_EVERY: Duration = Duration::from_secs(1);
 
@@ -207,6 +212,7 @@ impl Gatus {
             .write(&SharedName::new(OWN).map_err(unwritten)?, text, WRITTEN)
             .await
             .map_err(unwritten)?;
+        marked_ahead(&self.shared, OWN).map_err(unwritten)?;
         self.kept.write(changed).await.map_err(unwritten)
     }
 
@@ -397,6 +403,31 @@ fn unavailable() -> Failure {
     Failure::Unavailable {
         service: SERVICE.to_owned(),
     }
+}
+
+/// Mark the file `name` in `directory` written [`MARKED_AHEAD`] from now, following no
+/// link, so Gatus reads it as changed since it last read its configuration.
+fn marked_ahead(directory: &Path, name: &str) -> Result<(), Unshared> {
+    let unmarked = |why: std::io::Error| Unshared::Failed(name.to_owned(), why.to_string());
+    let ahead = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .saturating_add(MARKED_AHEAD);
+    let at = rustix::fs::Timespec {
+        tv_sec: i64::try_from(ahead.as_secs()).unwrap_or(i64::MAX),
+        tv_nsec: 0,
+    };
+    let opened = std::fs::File::open(directory).map_err(unmarked)?;
+    rustix::fs::utimensat(
+        &opened,
+        name,
+        &rustix::fs::Timestamps {
+            last_access: at,
+            last_modification: at,
+        },
+        rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
+    )
+    .map_err(|why| unmarked(why.into()))
 }
 
 #[cfg(test)]
