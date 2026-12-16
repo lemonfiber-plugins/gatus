@@ -202,7 +202,7 @@ impl Gatus {
     }
 
     /// Nothing once Gatus has read the monitor `provision` holds by its key `id`, asked
-    /// again until [`READ_WITHIN`] has passed.
+    /// again until [`READ_WITHIN`] has passed, whether it answered 404 or nothing.
     async fn read(&self, provision: &Provision, id: &str) -> Result<(), Failure> {
         let mut waited = Duration::ZERO;
         loop {
@@ -212,17 +212,19 @@ impl Gatus {
                     &format!("/api/v1/endpoints/{id}/external?success=false"),
                     vec![("Authorization".to_owned(), format!("Bearer {NO_TOKEN}"))],
                 )
-                .await?
+                .await
             } else {
                 self.sent(
                     Method::Get,
                     &format!("/api/v1/endpoints/{id}/statuses"),
                     Vec::new(),
                 )
-                .await?
+                .await
             };
-            if answer.status != 404 {
-                return Ok(());
+            match answer {
+                Ok(answered) if answered.status != 404 => return Ok(()),
+                Err(unanswered) if waited >= READ_WITHIN => return Err(unanswered),
+                _ => {}
             }
             if waited >= READ_WITHIN {
                 return Err(refused(&format!(

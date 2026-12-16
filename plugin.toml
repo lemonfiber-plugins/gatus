@@ -28,7 +28,7 @@ tag         = "v5.38.0"
 port        = 3003
 listens     = 8080
 bind        = "loopback"
-health      = { kind = "http", path = "/health", timeout_s = 60 }
+health      = { kind = "http", path = "/api/v1/endpoints/_gatus/uptimes/1h", timeout_s = 60 }
 criticality = "enhancing"
 memory_mib  = 100
 reaches     = "whatever it is told to watch"
@@ -63,12 +63,11 @@ dashboard_group = "Automation"
 [[proof]]
 id      = "gatus.up"
 service = "gatus"
-title   = "Gatus says it is up on the declared health path"
+title   = "Gatus says it is up on its own health path"
 fixture = "recordings/gatus/health.json"
 why     = """
-The health check lifecycle waits on is Gatus's own, which answers only once it
-has read its configuration and is checking what that names. Its answer says so
-in its own words, which a proxy or a page in front of it would not.
+Gatus answers its own health path once it listens, in its own words, which a
+proxy or a page in front of it would not.
 """
 request = { method = "GET", path = "/health" }
 expect  = { status = 200, json = { "/status" = "UP" } }
@@ -82,7 +81,9 @@ why     = """
 Gatus refuses to start from a configuration naming no monitor, so the one it
 starts with watches Gatus itself. Its uptime over the last hour answering by
 that monitor's key, where a key Gatus holds no monitor for is refused, says the
-configuration directory lemonfiber wrote is the one Gatus read.
+configuration directory lemonfiber wrote is the one Gatus read. Gatus answers
+it only once it has read that monitor for the first time, a moment after it
+starts listening, so it is the health path lifecycle waits on.
 """
 request = { method = "GET", path = "/api/v1/endpoints/_gatus/uptimes/1h" }
 expect  = { status = 200, content_type = "text/plain" }

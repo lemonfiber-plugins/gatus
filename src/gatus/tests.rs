@@ -458,3 +458,21 @@ async fn a_provision_gatus_never_reads_is_refused_after_its_time_and_kept() {
         Err(Failure::Unavailable { .. })
     ));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_provision_waits_through_the_moment_gatus_reads_its_configuration_again() {
+    let directory = Directory::new("reloading");
+    let fake = Fake::in_turn(vec![
+        Answer::reply(404, ""),
+        Answer::unreached("connection refused"),
+        Answer::unreached("connection refused"),
+        Answer::reply(200, "[]"),
+    ]);
+    let gatus = directory.gatus(Arc::clone(&fake) as _);
+
+    assert!(gatus
+        .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
+        .await
+        .is_ok());
+    assert_eq!(fake.requests().len(), 4);
+}
