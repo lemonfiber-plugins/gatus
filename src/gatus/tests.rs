@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use lemonfiber_adapter_kit::shared::Unshared;
 use lemonfiber_fixtures::http::{Answer, Fake};
 use lemonfiber_ports::http::Method;
 use lemonfiber_ports::service::{
@@ -8,7 +9,7 @@ use lemonfiber_ports::service::{
 use serde_json::{json, Value};
 
 use super::testing::{Directory, AT};
-use super::{Gatus, OWN};
+use super::{marked_ahead, Gatus, OWN};
 
 fn asked(tag: &str, kind: MonitorKind) -> Provision {
     Provision {
@@ -476,4 +477,36 @@ async fn a_provision_waits_through_the_moment_gatus_reads_its_configuration_agai
         .await
         .is_ok());
     assert_eq!(fake.requests().len(), 4);
+}
+
+#[tokio::test]
+async fn the_file_of_its_monitors_is_marked_written_past_the_second_gatus_may_have_read_it_in() {
+    let directory = Directory::new("marked");
+    let gatus = directory.gatus(read());
+
+    assert!(gatus
+        .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
+        .await
+        .is_ok());
+
+    let written = std::fs::metadata(directory.shared().join(OWN)).and_then(|file| file.modified());
+    let next_second = std::time::SystemTime::now() + std::time::Duration::from_secs(1);
+    assert!(
+        written.as_ref().is_ok_and(|at| *at >= next_second),
+        "{written:?}"
+    );
+}
+
+#[test]
+fn a_file_that_cannot_be_marked_says_which() {
+    let directory = Directory::new("unmarked");
+
+    assert!(matches!(
+        marked_ahead(&directory.shared(), "gone.yaml"),
+        Err(Unshared::Failed(name, _)) if name == "gone.yaml"
+    ));
+    assert!(matches!(
+        marked_ahead(&directory.shared().join("nowhere"), OWN),
+        Err(Unshared::Failed(name, _)) if name == OWN
+    ));
 }

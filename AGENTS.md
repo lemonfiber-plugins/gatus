@@ -30,7 +30,9 @@ and from the train's tag.
   configuration, so every `$` is written `$$`.
 - **Gatus reads its configuration again within thirty-one seconds of a change** and
   checks every monitor at once (`concurrency` in `config.yaml`), each within the
-  `client.timeout` the adapter tells it, so a provision answers once Gatus has checked
+  `client.timeout` the adapter tells it. Gatus counts a file as changed only when it was
+  written in a later whole second than its last read, so the adapter marks the file it
+  writes two seconds ahead. A provision answers once Gatus has checked
   the monitor, inside the contract's deadline, and a check-in to a heartbeat Gatus has
   not read yet is refused saying so.
 - **A container or a word in an answer is never a monitor here**: Gatus checks
