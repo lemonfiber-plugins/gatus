@@ -24,6 +24,9 @@ const RESOLVER: &str = "127.0.0.11";
 /// The fewest seconds Gatus waits between a heartbeat's check-ins.
 pub const SHORTEST_BEAT_S: u64 = 10;
 
+/// The seconds Gatus waits on one check of a monitor before it reads the monitor down.
+pub const CHECKED_WITHIN_S: u64 = 10;
+
 /// Why a provision for a container cannot be made a monitor.
 const NO_DOCKER: &str = "Gatus checks addresses, hosts and names, never a container";
 
@@ -69,6 +72,10 @@ pub fn shaped(provision: &Provision, token: Option<&str>) -> Result<Value, Strin
         told.insert("url".to_owned(), json!(url));
         told.insert("interval".to_owned(), json!(every));
         told.insert("conditions".to_owned(), json!(conditions));
+        told.insert(
+            "client".to_owned(),
+            json!({ "timeout": format!("{CHECKED_WITHIN_S}s") }),
+        );
         told
     };
     Ok(match provision.kind {

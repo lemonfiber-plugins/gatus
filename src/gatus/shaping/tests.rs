@@ -38,6 +38,7 @@ fn an_address_reads_up_on_the_statuses_it_is_told_and_on_success_where_it_is_tol
             "url": "http://sonarr:8989/ping",
             "interval": "60s",
             "conditions": ["[STATUS] >= 200", "[STATUS] <= 299"],
+            "client": { "timeout": "10s" },
         }))
     );
     http.accepted = Some(vec![Statuses { from: 401, to: 401 }]);

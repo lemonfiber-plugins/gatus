@@ -28,9 +28,11 @@ and from the train's tag.
   those two.
 - **No `$` reaches Gatus unescaped.** Gatus expands environment variables in its
   configuration, so every `$` is written `$$`.
-- **Gatus reads its configuration again within thirty seconds of a change**, so a
-  monitor provisioned is answered before Gatus checks it, and a check-in to a heartbeat
-  Gatus has not read yet is refused saying so.
+- **Gatus reads its configuration again within thirty-one seconds of a change** and
+  checks every monitor at once (`concurrency` in `config.yaml`), each within the
+  `client.timeout` the adapter tells it, so a provision answers once Gatus has checked
+  the monitor, inside the contract's deadline, and a check-in to a heartbeat Gatus has
+  not read yet is refused saying so.
 - **A container or a word in an answer is never a monitor here**: Gatus checks
   addresses, hosts and names, and a provision names no word.
 - **Its starting files are under `config/gatus/`** (`ARCH-R271`). Gatus starts only

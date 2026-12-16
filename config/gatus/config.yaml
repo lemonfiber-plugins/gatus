@@ -2,6 +2,11 @@
 # this directory: this one is the operator's, and lemonfiber.yaml beside it is the
 # adapter's, holding the monitors lemonfiber provisions. Gatus starts only from a
 # configuration naming a monitor, so it starts watching itself.
+# Every monitor is checked at once, so a monitor lemonfiber provisions is read as soon
+# as Gatus reads its configuration again. 10000 is the number Gatus itself counts as
+# unlimited; 0 reads as its default of 3.
+concurrency: 10000
+
 storage:
   type: sqlite
   path: /config/readings.db
