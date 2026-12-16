@@ -108,6 +108,7 @@ async fn a_provision_is_told_gatus_and_kept_and_a_tag_provisioned_twice_held_onc
             "url": "tcp://sonarr:9999",
             "interval": "60s",
             "conditions": ["[CONNECTED] == true"],
+            "client": { "timeout": "10s" },
         }]})
     );
 }
@@ -446,9 +447,9 @@ async fn a_provision_gatus_never_reads_is_refused_after_its_time_and_kept() {
                 .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
                 .await
         ),
-        "Gatus did not read the monitor of lemonfiber:service:sonarr within 35 seconds"
+        "Gatus did not read the monitor of lemonfiber:service:sonarr within 43 seconds"
     );
-    assert_eq!(fake.requests().len(), 19);
+    assert_eq!(fake.requests().len(), 44);
     assert!(told(&directory).pointer("/endpoints/0").is_some());
     assert!(matches!(
         directory

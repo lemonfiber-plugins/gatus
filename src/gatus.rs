@@ -51,12 +51,26 @@ const STATUSES: &str = "/api/v1/endpoints/statuses?page=1&pageSize=100";
 /// How long Gatus is waited for.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-/// How long a provision waits for Gatus to read the monitor it was told, which Gatus does
-/// on a thirty-second poll.
-const READ_WITHIN: Duration = Duration::from_secs(35);
+/// How long Gatus takes to read its configuration again once it changes: it looks every
+/// thirty seconds, then waits one more before reading.
+const READ_AGAIN: Duration = Duration::from_secs(31);
+
+/// How long Gatus takes from reading its configuration to checking its monitors.
+const STARTING: Duration = Duration::from_secs(2);
+
+/// How long a provision waits for Gatus to read the monitor it was told: until Gatus has
+/// read its configuration again, started, and checked the monitor once.
+const READ_WITHIN: Duration = READ_AGAIN
+    .saturating_add(STARTING)
+    .saturating_add(Duration::from_secs(shaping::CHECKED_WITHIN_S));
 
 /// How long between the asks whether Gatus has read it.
-const ASKED_EVERY: Duration = Duration::from_secs(2);
+const ASKED_EVERY: Duration = Duration::from_secs(1);
+
+const _: () = assert!(
+    READ_WITHIN.as_secs() + ASKED_EVERY.as_secs()
+        < lemonfiber_contract::capabilities::status::PROVISION_DEADLINE.as_secs()
+);
 
 /// What a heartbeat's endpoint is asked with to learn whether Gatus holds it: never a
 /// token a heartbeat is drawn, so Gatus refuses it, with 401 where it holds the heartbeat
@@ -204,7 +218,7 @@ impl Gatus {
     /// Nothing once Gatus has read the monitor `provision` holds by its key `id`, asked
     /// again until [`READ_WITHIN`] has passed, whether it answered 404 or nothing.
     async fn read(&self, provision: &Provision, id: &str) -> Result<(), Failure> {
-        let mut waited = Duration::ZERO;
+        let started = tokio::time::Instant::now();
         loop {
             let answer = if shaping::checked_in(provision) {
                 self.sent(
@@ -221,6 +235,7 @@ impl Gatus {
                 )
                 .await
             };
+            let waited = started.elapsed();
             match answer {
                 Ok(answered) if answered.status != 404 => return Ok(()),
                 Err(unanswered) if waited >= READ_WITHIN => return Err(unanswered),
@@ -234,7 +249,6 @@ impl Gatus {
                 )));
             }
             tokio::time::sleep(ASKED_EVERY).await;
-            waited += ASKED_EVERY;
         }
     }
 
