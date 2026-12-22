@@ -483,6 +483,10 @@ async fn a_provision_waits_through_the_moment_gatus_reads_its_configuration_agai
 async fn the_file_of_its_monitors_is_marked_written_past_the_second_gatus_may_have_read_it_in() {
     let directory = Directory::new("marked");
     let gatus = directory.gatus(read());
+    let second_before = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
 
     assert!(gatus
         .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
@@ -490,9 +494,10 @@ async fn the_file_of_its_monitors_is_marked_written_past_the_second_gatus_may_ha
         .is_ok());
 
     let written = std::fs::metadata(directory.shared().join(OWN)).and_then(|file| file.modified());
-    let next_second = std::time::SystemTime::now() + std::time::Duration::from_secs(1);
+    let past_the_next =
+        std::time::UNIX_EPOCH + std::time::Duration::from_secs(second_before.saturating_add(2));
     assert!(
-        written.as_ref().is_ok_and(|at| *at >= next_second),
+        written.as_ref().is_ok_and(|at| *at >= past_the_next),
         "{written:?}"
     );
 }
