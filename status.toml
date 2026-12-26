@@ -11,4 +11,5 @@
 requirement = [
   { id = "ARCH-R390", state = "open" },
   { id = "ARCH-R433", state = "open" },
+  { id = "ARCH-R988", state = "partial", evidence = ["tests/conformance.rs::every_case_the_manifest_declares_passes_the_judge_the_core_reads_recordings_with", "tests/conformance.rs::the_adapter_says_it_speaks_each_contract_exactly_as_the_manifest_names_it"] },
 ]
