@@ -1,4 +1,4 @@
-#:schema https://raw.githubusercontent.com/lemonfiber/lemonfiber/9890bc804395da7789668c16a8db7f36732cd587/contract/plugin-manifest.schema.json
+#:schema https://raw.githubusercontent.com/lemonfiber/lemonfiber/e1984960901177fa0cc53bf6b5e9bb4b9f10b3f9/contract/plugin-manifest.schema.json
 # Gatus, which the bundle neither ships nor offers, standing in for Uptime Kuma as the
 # outside watcher. The adapter this repository builds speaks lemonfiber's status.watch
 # contract in front of it: it tells Gatus lemonfiber's monitors in one file of Gatus's
