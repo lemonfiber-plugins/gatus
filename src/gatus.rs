@@ -7,6 +7,7 @@
 pub mod kept;
 pub mod reading;
 pub mod shaping;
+mod telling;
 
 #[cfg(test)]
 pub(crate) mod testing;
@@ -17,16 +18,15 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
-use lemonfiber_adapter_kit::shared::{Shared, SharedName, Unshared};
 use lemonfiber_ports::http::{Http, Method, Request, Response};
 use lemonfiber_ports::random::Random;
 use lemonfiber_ports::service::{
-    Covers, Failure, Monitor, Monitoring, Provision, Provisioned, Reach,
+    Covers, Failure, Monitor, Monitoring, Provision, Provisioned, Reach, ToldMonitor,
 };
 use lemonfiber_ports::Instant;
 use serde_json::Value;
 
-use self::kept::{Held, Kept};
+use self::kept::Kept;
 use self::shaping::{key, GROUP};
 
 /// What a failure names Gatus as.
@@ -34,9 +34,6 @@ pub const SERVICE: &str = "gatus";
 
 /// The file of Gatus's configuration directory that is lemonfiber's.
 pub const OWN: &str = "lemonfiber.yaml";
-
-/// The mode it is written with: its owner's alone.
-const WRITTEN: u32 = 0o600;
 
 /// Where Gatus answers whether it is up.
 const HEALTH: &str = "/health";
@@ -51,38 +48,7 @@ const STATUSES: &str = "/api/v1/endpoints/statuses?page=1&pageSize=100";
 /// How long Gatus is waited for.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-/// How long Gatus takes to read its configuration again once it changes: it looks every
-/// thirty seconds, then waits one more before reading.
-const READ_AGAIN: Duration = Duration::from_secs(31);
-
-/// How long Gatus takes from reading its configuration to checking its monitors.
-const STARTING: Duration = Duration::from_secs(2);
-
-/// How long a provision waits for Gatus to read the monitor it was told: until Gatus has
-/// read its configuration again, started, and checked the monitor once.
-const READ_WITHIN: Duration = READ_AGAIN
-    .saturating_add(STARTING)
-    .saturating_add(Duration::from_secs(shaping::CHECKED_WITHIN_S));
-
-/// How far past now the file of its monitors is marked written: Gatus reads a file as
-/// changed only where it was written in a later whole second than the moment Gatus last
-/// read its configuration, which may be this second or the next.
-const MARKED_AHEAD: Duration = Duration::from_secs(2);
-
-/// How long between the asks whether Gatus has read it.
-const ASKED_EVERY: Duration = Duration::from_secs(1);
-
-const _: () = assert!(
-    READ_WITHIN.as_secs() + ASKED_EVERY.as_secs()
-        < lemonfiber_contract::capabilities::status::PROVISION_DEADLINE.as_secs()
-);
-
-/// What a heartbeat's endpoint is asked with to learn whether Gatus holds it: never a
-/// token a heartbeat is drawn, so Gatus refuses it, with 401 where it holds the heartbeat
-/// and 404 where it does not, and records nothing.
-const NO_TOKEN: &str = "lemonfiber-asks-whether-it-is-read";
-
-/// The bytes a heartbeat's token is drawn from, written as twice as many hexadecimal
+/// The bytes a token is drawn from, written as twice as many hexadecimal
 /// digits.
 const TOKEN_BYTES: usize = 16;
 
@@ -93,6 +59,7 @@ pub struct Gatus {
     shared: PathBuf,
     kept: Kept,
     random: Arc<dyn Random>,
+    telling: tokio::sync::Mutex<()>,
 }
 
 impl Gatus {
@@ -113,6 +80,7 @@ impl Gatus {
             shared: shared.to_path_buf(),
             kept: Kept::in_directory(configuration),
             random,
+            telling: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -203,62 +171,12 @@ impl Gatus {
         Ok(reading::readings(&statuses))
     }
 
-    /// What lemonfiber provisioned, `changed`, told Gatus and kept.
-    async fn told(&self, changed: &kept::Provisioned) -> Result<(), Failure> {
-        let text = shaping::told(changed).map_err(disallowed)?;
-        let unwritten =
-            |why: Unshared| refused(&format!("its monitors could not be written: {why}"));
-        Shared::at(&self.shared)
-            .write(&SharedName::new(OWN).map_err(unwritten)?, text, WRITTEN)
-            .await
-            .map_err(unwritten)?;
-        marked_ahead(&self.shared, OWN).map_err(unwritten)?;
-        self.kept.write(changed).await.map_err(unwritten)
-    }
-
     /// What lemonfiber provisioned.
     async fn provisioned(&self) -> Result<kept::Provisioned, Failure> {
         self.kept.read().await.map_err(|why| refused(&why))
     }
 
-    /// Nothing once Gatus has read the monitor `provision` holds by its key `id`, asked
-    /// again until [`READ_WITHIN`] has passed, whether it answered 404 or nothing.
-    async fn read(&self, provision: &Provision, id: &str) -> Result<(), Failure> {
-        let started = tokio::time::Instant::now();
-        loop {
-            let answer = if shaping::checked_in(provision) {
-                self.sent(
-                    Method::Post,
-                    &format!("/api/v1/endpoints/{id}/external?success=false"),
-                    vec![("Authorization".to_owned(), format!("Bearer {NO_TOKEN}"))],
-                )
-                .await
-            } else {
-                self.sent(
-                    Method::Get,
-                    &format!("/api/v1/endpoints/{id}/statuses"),
-                    Vec::new(),
-                )
-                .await
-            };
-            let waited = started.elapsed();
-            match answer {
-                Ok(answered) if answered.status != 404 => return Ok(()),
-                Err(unanswered) if waited >= READ_WITHIN => return Err(unanswered),
-                _ => {}
-            }
-            if waited >= READ_WITHIN {
-                return Err(refused(&format!(
-                    "Gatus did not read the monitor of {} within {} seconds",
-                    provision.tag,
-                    READ_WITHIN.as_secs()
-                )));
-            }
-            tokio::time::sleep(ASKED_EVERY).await;
-        }
-    }
-
-    /// A heartbeat's token, drawn fresh.
+    /// A token, drawn fresh.
     fn token(&self) -> Result<String, Failure> {
         self.random
             .bytes(TOKEN_BYTES)
@@ -269,7 +187,7 @@ impl Gatus {
                     token
                 })
             })
-            .ok_or_else(|| refused("no token could be drawn for its heartbeat"))
+            .ok_or_else(|| refused("no token could be drawn for its monitors"))
     }
 }
 
@@ -301,37 +219,7 @@ impl Monitoring for Gatus {
     }
 
     async fn provision(&self, provision: &Provision) -> Result<Provisioned, Failure> {
-        ours(&provision.tag)?;
-        let id = key(GROUP, &provision.tag);
-        if reading::keys(&self.operators().await?).contains(&id) {
-            return Err(disallowed(format!(
-                "the operator's configuration already holds a monitor named {} in the group {GROUP}",
-                provision.tag
-            )));
-        }
-        let mut provisioned = self.provisioned().await?;
-        let token = if shaping::checked_in(provision) {
-            match provisioned
-                .get(&provision.tag)
-                .and_then(|held| held.token.clone())
-            {
-                Some(token) => Some(token),
-                None => Some(self.token()?),
-            }
-        } else {
-            None
-        };
-        shaping::shaped(provision, token.as_deref()).map_err(disallowed)?;
-        provisioned.insert(
-            provision.tag.clone(),
-            Held {
-                provision: provision.clone(),
-                token,
-            },
-        );
-        self.told(&provisioned).await?;
-        self.read(provision, &id).await?;
-        Ok(Provisioned { id, instead: None })
+        self.told_one(provision).await
     }
 
     async fn check_in(&self, tag: &str) -> Result<(), Failure> {
@@ -365,12 +253,15 @@ impl Monitoring for Gatus {
     }
 
     async fn retire(&self, tag: &str) -> Result<(), Failure> {
-        ours(tag)?;
-        let mut provisioned = self.provisioned().await?;
-        if provisioned.remove(tag).is_some() {
-            self.told(&provisioned).await?;
-        }
-        Ok(())
+        self.untold(tag).await
+    }
+
+    async fn provision_all(
+        &self,
+        provisions: &[Provision],
+        retire: &[String],
+    ) -> Result<Vec<ToldMonitor>, Failure> {
+        self.told_all(provisions, retire).await
     }
 }
 
@@ -403,31 +294,6 @@ fn unavailable() -> Failure {
     Failure::Unavailable {
         service: SERVICE.to_owned(),
     }
-}
-
-/// Mark the file `name` in `directory` written [`MARKED_AHEAD`] from now, following no
-/// link, so Gatus reads it as changed since it last read its configuration.
-fn marked_ahead(directory: &Path, name: &str) -> Result<(), Unshared> {
-    let unmarked = |why: std::io::Error| Unshared::Failed(name.to_owned(), why.to_string());
-    let ahead = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default()
-        .saturating_add(MARKED_AHEAD);
-    let at = rustix::fs::Timespec {
-        tv_sec: i64::try_from(ahead.as_secs()).unwrap_or(i64::MAX),
-        tv_nsec: 0,
-    };
-    let opened = std::fs::File::open(directory).map_err(unmarked)?;
-    rustix::fs::utimensat(
-        &opened,
-        name,
-        &rustix::fs::Timestamps {
-            last_access: at,
-            last_modification: at,
-        },
-        rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
-    )
-    .map_err(|why| unmarked(why.into()))
 }
 
 #[cfg(test)]

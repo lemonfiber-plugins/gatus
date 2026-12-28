@@ -17,6 +17,44 @@ pub const GROUP: &str = "lemonfiber";
 /// The statuses an address reads up on where it is told none.
 const SUCCESS: Statuses = Statuses { from: 200, to: 299 };
 
+/// What the name of a file's mark starts with, which no tag of a monitor does.
+const MARKED: &str = "lemonfiber:read:";
+
+/// What tells one writing of lemonfiber's file from every other: an external endpoint
+/// nothing checks in to, so Gatus shows it nowhere, and answers 404 for it until it has
+/// read the file holding it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mark {
+    /// What it is told apart by.
+    pub nonce: String,
+    /// The token a check-in would need, which is given to nobody.
+    pub token: String,
+}
+
+impl Mark {
+    /// The key Gatus answers it by.
+    #[must_use]
+    pub fn key(&self) -> String {
+        key(GROUP, &format!("{MARKED}{}", self.nonce))
+    }
+
+    /// The mark `text`, a file as [`told`] writes one, holds.
+    #[must_use]
+    pub fn of(text: &[u8]) -> Option<Self> {
+        let file: Value = serde_json::from_slice(text).ok()?;
+        file.get("external-endpoints")?
+            .as_array()?
+            .iter()
+            .find_map(|one| {
+                let nonce = one.get("name")?.as_str()?.strip_prefix(MARKED)?;
+                Some(Self {
+                    nonce: nonce.to_owned(),
+                    token: one.get("token")?.as_str()?.to_owned(),
+                })
+            })
+    }
+}
+
 /// The resolver a DNS monitor asks: the one Docker answers in every container on a
 /// network it made.
 const RESOLVER: &str = "127.0.0.11";
@@ -178,12 +216,12 @@ fn hosted(target: &str) -> Option<(&str, u16)> {
 }
 
 /// The file Gatus reads lemonfiber's monitors from, holding every one `provisioned`
-/// tells it, each `$` written as Gatus reads a `$`.
+/// tells it and `mark`, each `$` written as Gatus reads a `$`.
 ///
 /// # Errors
 ///
 /// Why one of them cannot be told Gatus.
-pub fn told(provisioned: &Provisioned) -> Result<Vec<u8>, String> {
+pub fn told(provisioned: &Provisioned, mark: &Mark) -> Result<Vec<u8>, String> {
     let mut endpoints = Vec::new();
     let mut external = Vec::new();
     for held in provisioned.values() {
@@ -194,13 +232,16 @@ pub fn told(provisioned: &Provisioned) -> Result<Vec<u8>, String> {
             endpoints.push(shaped);
         }
     }
+    external.push(json!({
+        "name": format!("{MARKED}{}", mark.nonce),
+        "group": GROUP,
+        "token": mark.token,
+    }));
     let mut file = Map::new();
     if !endpoints.is_empty() {
         file.insert("endpoints".to_owned(), Value::Array(endpoints));
     }
-    if !external.is_empty() {
-        file.insert("external-endpoints".to_owned(), Value::Array(external));
-    }
+    file.insert("external-endpoints".to_owned(), Value::Array(external));
     let mut text = serde_json::to_vec_pretty(&escaped(Value::Object(file))).unwrap_or_default();
     text.push(b'\n');
     Ok(text)

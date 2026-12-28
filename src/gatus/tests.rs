@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use lemonfiber_adapter_kit::shared::Unshared;
 use lemonfiber_fixtures::http::{Answer, Fake};
 use lemonfiber_ports::http::Method;
 use lemonfiber_ports::service::{
@@ -9,9 +8,9 @@ use lemonfiber_ports::service::{
 use serde_json::{json, Value};
 
 use super::testing::{Directory, AT};
-use super::{marked_ahead, Gatus, OWN};
+use super::{Gatus, OWN};
 
-fn asked(tag: &str, kind: MonitorKind) -> Provision {
+pub(super) fn asked(tag: &str, kind: MonitorKind) -> Provision {
     Provision {
         tag: tag.to_owned(),
         kind,
@@ -23,12 +22,32 @@ fn asked(tag: &str, kind: MonitorKind) -> Provision {
     }
 }
 
-/// What Gatus was told, in the file that is lemonfiber's.
-fn told(directory: &Directory) -> Value {
-    std::fs::read(directory.shared().join(OWN))
+/// What Gatus was told in the file that is lemonfiber's, but the mark the file is told
+/// apart by.
+pub(super) fn told(directory: &Directory) -> Value {
+    let mut file: Value = std::fs::read(directory.shared().join(OWN))
         .ok()
         .and_then(|text| serde_json::from_slice(&text).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let unmarked: Vec<Value> = file
+        .get("external-endpoints")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|one| {
+            one.get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|name| !name.starts_with("lemonfiber:read:"))
+        })
+        .cloned()
+        .collect();
+    if let Some(fields) = file.as_object_mut() {
+        fields.remove("external-endpoints");
+        if !unmarked.is_empty() {
+            fields.insert("external-endpoints".to_owned(), Value::Array(unmarked));
+        }
+    }
+    file
 }
 
 /// Gatus answering every ask, so each monitor it is told reads as read at once.
@@ -36,7 +55,7 @@ fn read() -> Arc<Fake> {
     Fake::always(Answer::reply(200, ""))
 }
 
-fn detail(failure: Result<impl std::fmt::Debug, Failure>) -> String {
+pub(super) fn detail(failure: Result<impl std::fmt::Debug, Failure>) -> String {
     match failure {
         Err(Failure::Refused { detail, .. } | Failure::Disallowed { detail, .. }) => detail,
         other => format!("{other:?}"),
@@ -389,129 +408,6 @@ async fn a_monitor_that_cannot_be_written_or_whose_token_cannot_be_drawn_is_refu
                 .provision(&asked("lemonfiber:job:backup", MonitorKind::Heartbeat))
                 .await
         ),
-        "no token could be drawn for its heartbeat"
+        "no token could be drawn for its monitors"
     );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_provision_answers_once_gatus_has_read_the_monitor_asking_a_heartbeat_with_no_token() {
-    let directory = Directory::new("read");
-    let fake = Fake::in_turn(vec![
-        Answer::reply(404, ""),
-        Answer::reply(404, ""),
-        Answer::reply(401, ""),
-        Answer::reply(404, ""),
-        Answer::reply(200, "[]"),
-    ]);
-    let gatus = directory.gatus(Arc::clone(&fake) as _);
-
-    assert!(gatus
-        .provision(&asked("lemonfiber:job:backup", MonitorKind::Heartbeat))
-        .await
-        .is_ok());
-    let asks = fake.requests();
-    assert_eq!(asks.len(), 3);
-    assert!(asks.iter().all(|asked| asked.method == Method::Post
-        && asked.url
-            == "http://gatus:8080/api/v1/endpoints/lemonfiber_lemonfiber:job:backup/external?success=false"
-        && asked.headers.contains(&(
-            "Authorization".to_owned(),
-            "Bearer lemonfiber-asks-whether-it-is-read".to_owned()
-        ))));
-
-    assert!(gatus
-        .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
-        .await
-        .is_ok());
-    assert_eq!(
-        fake.requests()
-            .iter()
-            .skip(3)
-            .map(|asked| (asked.method, asked.url.as_str()))
-            .collect::<Vec<_>>(),
-        [(
-            Method::Get,
-            "http://gatus:8080/api/v1/endpoints/lemonfiber_lemonfiber:service:sonarr/statuses"
-        ); 2]
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_provision_gatus_never_reads_is_refused_after_its_time_and_kept() {
-    let directory = Directory::new("unread");
-    let fake = Fake::always(Answer::reply(404, ""));
-    let gatus = directory.gatus(Arc::clone(&fake) as _);
-
-    assert_eq!(
-        detail(
-            gatus
-                .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
-                .await
-        ),
-        "Gatus did not read the monitor of lemonfiber:service:sonarr within 43 seconds"
-    );
-    assert_eq!(fake.requests().len(), 44);
-    assert!(told(&directory).pointer("/endpoints/0").is_some());
-    assert!(matches!(
-        directory
-            .gatus(Fake::silent())
-            .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
-            .await,
-        Err(Failure::Unavailable { .. })
-    ));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_provision_waits_through_the_moment_gatus_reads_its_configuration_again() {
-    let directory = Directory::new("reloading");
-    let fake = Fake::in_turn(vec![
-        Answer::reply(404, ""),
-        Answer::unreached("connection refused"),
-        Answer::unreached("connection refused"),
-        Answer::reply(200, "[]"),
-    ]);
-    let gatus = directory.gatus(Arc::clone(&fake) as _);
-
-    assert!(gatus
-        .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
-        .await
-        .is_ok());
-    assert_eq!(fake.requests().len(), 4);
-}
-
-#[tokio::test]
-async fn the_file_of_its_monitors_is_marked_written_past_the_second_gatus_may_have_read_it_in() {
-    let directory = Directory::new("marked");
-    let gatus = directory.gatus(read());
-    let second_before = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-
-    assert!(gatus
-        .provision(&asked("lemonfiber:service:sonarr", MonitorKind::Port))
-        .await
-        .is_ok());
-
-    let written = std::fs::metadata(directory.shared().join(OWN)).and_then(|file| file.modified());
-    let past_the_next =
-        std::time::UNIX_EPOCH + std::time::Duration::from_secs(second_before.saturating_add(2));
-    assert!(
-        written.as_ref().is_ok_and(|at| *at >= past_the_next),
-        "{written:?}"
-    );
-}
-
-#[test]
-fn a_file_that_cannot_be_marked_says_which() {
-    let directory = Directory::new("unmarked");
-
-    assert!(matches!(
-        marked_ahead(&directory.shared(), "gone.yaml"),
-        Err(Unshared::Failed(name, _)) if name == "gone.yaml"
-    ));
-    assert!(matches!(
-        marked_ahead(&directory.shared().join("nowhere"), OWN),
-        Err(Unshared::Failed(name, _)) if name == OWN
-    ));
 }
