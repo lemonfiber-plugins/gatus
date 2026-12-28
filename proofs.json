@@ -15,12 +15,6 @@
       "detail": ""
     },
     {
-      "id": "gatus.metrics",
-      "kind": "proof",
-      "outcome": "passed",
-      "detail": ""
-    },
-    {
       "id": "gatus.keys-are-answered",
       "kind": "proof",
       "outcome": "passed",

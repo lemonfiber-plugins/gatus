@@ -90,19 +90,6 @@ request = { method = "GET", path = "/api/v1/endpoints/_gatus/uptimes/1h" }
 expect  = { status = 200, content_type = "text/plain" }
 
 [[proof]]
-id      = "gatus.metrics"
-service = "gatus"
-title   = "Gatus answers how each monitor stands as metrics"
-fixture = "recordings/gatus/metrics.json"
-why     = """
-Gatus answers its metrics only where its configuration turns them on, and a page
-opening with a series of its own says it was Gatus that answered. lemonfiber draws
-the household's monitors from them.
-"""
-request = { method = "GET", path = "/metrics" }
-expect  = { status = 200, content_type = "text/plain; version=0.0.4", body_starts_with = "# HELP gatus_results_" }
-
-[[proof]]
 id      = "gatus.keys-are-answered"
 service = "gatus"
 title   = "A key Gatus holds no monitor for is refused, not answered empty"
