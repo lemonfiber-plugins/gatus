@@ -20,6 +20,10 @@ monitor, asking every two seconds for up to 35. A job checks in at the external
 endpoint its heartbeat was given, with the token the adapter drew for it. What each
 monitor found is read from Gatus's own API.
 
+`config.yaml` turns Gatus's metrics on, and lemonfiber keeps what they say to draw each
+monitor over time. Each series carries the monitor's name and group, so the names of
+monitors you add yourself are kept with them.
+
 ## What is here
 
 | Path | What it is |

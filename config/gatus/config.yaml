@@ -7,6 +7,10 @@
 # unlimited; 0 reads as its default of 3.
 concurrency: 10000
 
+# How each monitor stands, as metrics lemonfiber reads. Each series carries the names and
+# groups of the monitors, your own among them.
+metrics: true
+
 storage:
   type: sqlite
   path: /config/readings.db

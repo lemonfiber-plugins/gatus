@@ -36,6 +36,7 @@ asks_for    = "Checks each address, port and name it is told to watch, and recor
 config_path = "/config"
 takes_data  = false
 user_mode   = "uid"
+metrics     = { port = 8080, path = "/metrics", series = ["gatus_results_endpoint_success", "gatus_results_duration_seconds", "gatus_results_total"] }
 
 [service.env]
 GATUS_CONFIG_PATH = "/config"
@@ -87,6 +88,19 @@ starts listening, so it is the health path lifecycle waits on.
 """
 request = { method = "GET", path = "/api/v1/endpoints/_gatus/uptimes/1h" }
 expect  = { status = 200, content_type = "text/plain" }
+
+[[proof]]
+id      = "gatus.metrics"
+service = "gatus"
+title   = "Gatus answers how each monitor stands as metrics"
+fixture = "recordings/gatus/metrics.json"
+why     = """
+Gatus answers its metrics only where its configuration turns them on, and a page
+opening with a series of its own says it was Gatus that answered. lemonfiber draws
+the household's monitors from them.
+"""
+request = { method = "GET", path = "/metrics" }
+expect  = { status = 200, content_type = "text/plain; version=0.0.4", body_starts_with = "# HELP gatus_results_" }
 
 [[proof]]
 id      = "gatus.keys-are-answered"
