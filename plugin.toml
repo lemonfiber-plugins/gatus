@@ -1,4 +1,4 @@
-#:schema https://raw.githubusercontent.com/lemonfiber/lemonfiber/c22986b4f5cdfdfd10b43de12f1352afe18cbb47/contract/plugin-manifest.schema.json
+#:schema https://raw.githubusercontent.com/lemonfiber/lemonfiber/4a0c687b11378474874b04f83ab9ecc6514a541b/contract/plugin-manifest.schema.json
 # Gatus, which the bundle neither ships nor offers, standing in for Uptime Kuma as the
 # outside watcher. The adapter this repository builds speaks lemonfiber's status.watch
 # contract in front of it: it tells Gatus lemonfiber's monitors in one file of Gatus's
@@ -12,7 +12,7 @@ schema_version = 1
 [plugin]
 id          = "gatus"
 name        = "Gatus"
-version     = "0.19.2"
+version     = "0.20.0"
 description = "Watches the things the stack depends on and tells you which one went, rather than that something did"
 without_it  = "You find out an indexer, a tracker or the connection itself is down from whatever stopped working because of it"
 upstream    = "https://github.com/TwiN/gatus"
