@@ -12,4 +12,5 @@ requirement = [
   { id = "ARCH-R390", state = "open" },
   { id = "ARCH-R433", state = "open" },
   { id = "ARCH-R988", state = "partial", evidence = ["tests/conformance.rs::every_case_the_manifest_declares_passes_the_judge_the_core_reads_recordings_with", "tests/conformance.rs::the_adapter_says_it_speaks_each_contract_exactly_as_the_manifest_names_it"] },
+  { id = "ARCH-R1024", state = "done", evidence = ["src/gatus/telling.rs", "src/adapter.rs", "src/gatus/telling/tests.rs::every_monitor_is_written_once_and_waited_for_once", "src/gatus/telling/tests.rs::a_monitor_changed_is_held_only_once_gatus_has_read_the_file_changing_it", "src/gatus/telling/tests.rs::one_refused_is_answered_with_why_and_keeps_gatus_from_no_other", "src/gatus/telling/tests.rs::a_tag_named_twice_is_disallowed_and_nothing_is_written", "src/gatus/telling/tests.rs::callers_at_once_lose_none_of_each_others_monitors", "conformance/status.watch@1/provision_all-answers.json"] },
 ]

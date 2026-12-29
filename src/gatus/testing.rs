@@ -48,7 +48,7 @@ impl Directory {
             AT.to_owned(),
             &self.shared(),
             &self.adapter(),
-            Arc::new(Chance::cycling()),
+            Arc::new(Chance::turning(1)),
         )
     }
 }

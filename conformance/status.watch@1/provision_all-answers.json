@@ -1,0 +1,18 @@
+{
+  "recorded_from": "docker.io/twinproduction/gatus@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415",
+  "note": "The case's heartbeat held and a tag no monitor holds retired in one call: lemonfiber.yaml is written once, and the answer given once Gatus refuses an ask for that file's mark by 401, which it does only once it has read the file. The id is the key Gatus makes of the tag.",
+  "request": {"method": "POST", "path": "/lemonfiber/status.watch/v1/provision_all", "accept": "application/json"},
+  "response": {
+    "status": 200,
+    "headers": {"content-type": "application/json"},
+    "json": [
+      {
+        "came_to": {
+          "held": {"id": "lemonfiber_lemonfiber:job:conformance", "instead": null}
+        },
+        "tag": "lemonfiber:job:conformance"
+      },
+      {"came_to": "gone", "tag": "lemonfiber:job:conformance-gone"}
+    ]
+  }
+}

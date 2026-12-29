@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use lemonfiber_ports::service::{MonitorKind, Provision, Statuses};
 use serde_json::{json, Value};
 
-use super::{escaped, key, shaped, told};
+use super::{escaped, key, shaped, told, Mark};
 use crate::gatus::kept::Held;
 
 fn asked(kind: MonitorKind, target: &str) -> Provision {
@@ -15,6 +15,13 @@ fn asked(kind: MonitorKind, target: &str) -> Provision {
         grace_s: None,
         retries: 2,
         accepted: None,
+    }
+}
+
+fn mark() -> Mark {
+    Mark {
+        nonce: "0a1b".to_owned(),
+        token: "2c3d".to_owned(),
     }
 }
 
@@ -184,7 +191,7 @@ fn the_file_holds_every_monitor_provisioned_and_no_dollar_gatus_would_expand() {
         },
     );
 
-    let text = told(&provisioned).unwrap_or_default();
+    let text = told(&provisioned, &mark()).unwrap_or_default();
     let file: Value = serde_json::from_slice(&text).unwrap_or_default();
 
     assert!(text.ends_with(b"}\n"));
@@ -200,7 +207,23 @@ fn the_file_holds_every_monitor_provisioned_and_no_dollar_gatus_would_expand() {
             .and_then(|one| one.get("name")),
         Some(&json!("lemonfiber:job:backup"))
     );
-    assert_eq!(told(&BTreeMap::new()).ok(), Some(b"{}\n".to_vec()));
+    let bare = told(&BTreeMap::new(), &mark()).unwrap_or_default();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bare).ok(),
+        Some(json!({ "external-endpoints": [
+            { "name": "lemonfiber:read:0a1b", "group": "lemonfiber", "token": "2c3d" }
+        ]}))
+    );
+    assert_eq!(Mark::of(&text), Some(mark()));
+    assert_eq!(Mark::of(&bare), Some(mark()));
+    for unmarked in [
+        &b"{}"[..],
+        b"not json",
+        br#"{"external-endpoints":[{"name":"x"}]}"#,
+    ] {
+        assert_eq!(Mark::of(unmarked), None);
+    }
+    assert_eq!(mark().key(), "lemonfiber_lemonfiber:read:0a1b");
     let mut refused = BTreeMap::new();
     refused.insert(
         "lemonfiber:job:x".to_owned(),
@@ -209,7 +232,7 @@ fn the_file_holds_every_monitor_provisioned_and_no_dollar_gatus_would_expand() {
             token: None,
         },
     );
-    assert!(told(&refused).is_err());
+    assert!(told(&refused, &mark()).is_err());
 }
 
 #[test]
