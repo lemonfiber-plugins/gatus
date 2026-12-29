@@ -169,6 +169,30 @@ async fn every_monitor_is_written_once_and_waited_for_once() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_file_that_carries_no_mark_is_written_again_and_waited_for() {
+    let directory = Directory::new("unmarked-file");
+    let gatus = directory.gatus(Fake::always(Answer::reply(401, "")));
+    assert_eq!(
+        at_once(&gatus, &ports(&[SONARR]), &[]).await,
+        [held(SONARR)]
+    );
+    assert!(std::fs::write(directory.shared().join(OWN), "endpoints: []\n").is_ok());
+
+    assert_eq!(
+        at_once(&gatus, &ports(&[SONARR]), &[]).await,
+        [held(SONARR)]
+    );
+
+    assert!(mark(&directory).is_some());
+    assert_eq!(
+        told(&directory)
+            .pointer("/endpoints/0/name")
+            .and_then(Value::as_str),
+        Some(SONARR)
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_monitor_changed_is_held_only_once_gatus_has_read_the_file_changing_it() {
     let directory = Directory::new("changed");
     let read = directory.gatus(Fake::always(Answer::reply(401, "")));
